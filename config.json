@@ -75,6 +75,41 @@
       "tricycle_bay": true,
       "no_parking": true,
       "controlled_crossing": true
+    },
+    "S5_no_friction": {
+      "label": "Diagnostic: all side friction removed",
+      "diagnostic": true,
+      "tricycle_bay": false,
+      "no_parking": true,
+      "controlled_crossing": false,
+      "no_trike_stops": true,
+      "no_puv_stops": true,
+      "no_peds": true
+    },
+    "D1_no_trike_stops": {
+      "label": "Diagnostic: no tricycle stops",
+      "diagnostic": true,
+      "tricycle_bay": false,
+      "no_parking": false,
+      "controlled_crossing": false,
+      "no_trike_stops": true
+    },
+    "D2_no_puv_stops": {
+      "label": "Diagnostic: no jeepney/SUV stops",
+      "diagnostic": true,
+      "tricycle_bay": false,
+      "no_parking": false,
+      "controlled_crossing": false,
+      "no_puv_stops": true
+    },
+    "D3_no_peds": {
+      "label": "Diagnostic: no pedestrian blocking",
+      "diagnostic": true,
+      "tricycle_bay": false,
+      "no_parking": false,
+      "controlled_crossing": false,
+      "no_peds": true
     }
-  }
+  },
+  "_scenarios_note": "S0-S4 are interventions. S5 and D1-D3 are diagnostic counterfactuals with identical demand: S5 removes every side-friction source, D1-D3 (with S2 for parking) remove one source at a time, to attribute baseline delay to side friction."
 }

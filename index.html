@@ -198,7 +198,7 @@ function loadSim(obj){if(!obj||!obj.results||!obj.results.S0_baseline){alert0("T
  SIM=obj;document.getElementById("simOut").classList.remove("hidden");document.getElementById("dropCard").querySelector(".note").textContent="Loaded. Drop another file to replace it.";renderSim()}
 function alert0(m){document.getElementById("dropCard").querySelector(".note").textContent=m}
 function renderSim(){if(!SIM)return;const ids=Object.keys(SIM.results),rs=ids.map(s=>SIM.results[s][period]).filter(Boolean);
- if(!rs.length)return;const base=SIM.results.S0_baseline[period];const best=rs.slice(1).reduce((a,b)=>b.time_loss_s<a.time_loss_s?b:a,rs[1]||rs[0]);
+ if(!rs.length)return;const base=SIM.results.S0_baseline[period];const cand=ids.filter(s=>s!=="S0_baseline"&&!(SIM.config&&SIM.config.scenarios[s]&&SIM.config.scenarios[s].diagnostic)).map(s=>SIM.results[s][period]).filter(Boolean);const best=cand.length?cand.reduce((a,b)=>b.time_loss_s<a.time_loss_s?b:a):rs[0];const _unused=rs.slice(1).reduce((a,b)=>b.time_loss_s<a.time_loss_s?b:a,rs[1]||rs[0]);
  const pct=(a,b)=>b?(100*(a-b)/b):0;
  document.getElementById("simKpis").innerHTML=[
   ["Baseline time loss",base.time_loss_s.toFixed(1)+" s","per vehicle, S0"],

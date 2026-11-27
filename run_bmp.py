@@ -116,6 +116,8 @@ def tls_link_count(net, default):
 def ped_blocks(period, cfg, scen, rng):
     """Return sorted list of (start, end) seconds during which pedestrians block the gate."""
     p, sim = cfg["pedestrians"], cfg["simulation"]
+    if scen.get("no_peds"):                                          # diagnostic: no pedestrian blocking at all
+        return []
     warm = sim["warmup_s"]
     peds = [period["peds_gate"][0]] + period["peds_gate"]          # warm-up repeats interval 1
     blocks = []
@@ -217,7 +219,8 @@ def build_case(cfg, field, scen_id, period_id, seed, nlinks):
                               duration=str(fr["parked_event_duration_s"]))
         # tricycle loading/unloading stops
         trikes = [e for e in main if e.get("type") == "tricycle"]
-        for e in rng.sample(trikes, min(len(trikes), int(tstop[k]))):
+        n_tstop = 0 if scen.get("no_trike_stops") else int(tstop[k])   # diagnostic: no tricycle stops at all
+        for e in rng.sample(trikes, min(len(trikes), n_tstop)):
             d = max(3.0, rng.gauss(dwell[k], fr["dwell_cv"] * dwell[k]))
             if scen["tricycle_bay"]:
                 ET.SubElement(e, "stop", parkingArea="trike_bay", duration=f"{d:.0f}")
@@ -227,7 +230,8 @@ def build_case(cfg, field, scen_id, period_id, seed, nlinks):
                               duration=f"{d:.0f}")
         # jeepney / car (PUV) stops
         puvs = [e for e in main if e.get("type") in ("jeepney", "car") and len(e) == 0]
-        for e in rng.sample(puvs, min(len(puvs), int(pstop[k]))):
+        n_pstop = 0 if scen.get("no_puv_stops") else int(pstop[k])     # diagnostic: no jeepney/SUV stops
+        for e in rng.sample(puvs, min(len(puvs), n_pstop)):
             pos = rng.uniform(zs, ze)
             ET.SubElement(e, "stop", lane=CURB, startPos=f"{pos:.1f}", endPos=f"{pos + 8:.1f}",
                           duration=str(fr["puv_stop_dwell_s"]))
@@ -478,7 +482,7 @@ def make_figures(out, field):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     res = out["results"]
-    scen = list(res)
+    scen = [s for s in res if not out["config"]["scenarios"][s].get("diagnostic")]
     periods = list(field["periods"])
     fig, ax = plt.subplots(figsize=(7, 3.6), dpi=200)
     wdt = 0.8 / len(scen)
