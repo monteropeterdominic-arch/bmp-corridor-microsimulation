@@ -68,6 +68,24 @@ Baseline validation: 10 of 12 fifteen-minute gate counts (83%) have GEH < 5 (tar
 | S3 Controlled pedestrian crossing | 20.1 | -14% | 12.1 | -5% | -5% |
 | S4 Combined (S1+S2+S3) | 5.8 | -75% | 6.0 | -53% | -26% |
 
+### How much of the delay is side friction?
+
+Diagnostic runs keep demand identical and remove side friction (`S5`: all sources; `D1`–`D3` and `S2`: one source at a time).
+
+| Peak | Existing time loss (s/veh) | No side friction (s/veh) | Share due to side friction |
+|---|---|---|---|
+| Morning | 23.3 | 3.5 | 85% |
+| Midday | 12.8 | 3.6 | 72% |
+
+One source removed at a time (morning): tricycle stops −60%, parking/side-street intrusions −48%, pedestrian crossings −27%, jeepney/SUV stops −21%.
+
+### Robustness and validation
+
+- **Unmeasured durations** (`python run_bmp.py --sensitivity`, `results/sensitivity.csv`): pedestrian blocking 4–10 s, parked-car events 30–90 s and jeepney stops 10–30 s were varied over 27 combinations. Side friction accounts for 74–91% of morning delay and 59–77% of midday delay in every combination.
+- **Car-following headway** (`python run_bmp.py --calibrate`, `results/calibration.csv`): tau 0.5–1.0 s changes baseline morning time loss between 17.7 and 24.4 s/veh without improving the count fit, so the default (1.0 s) is kept.
+- **Counts:** hourly GEH is 0.58 (morning), 0.49 (midday) and 0.37 (evening), all below 5. At 15-minute resolution 10 of 12 intervals pass; the misses at 07:00 and 07:15 are a timing shift (observed 07:00–07:30 total 740, simulated 734): the model holds part of the 07:00 side-street surge in the queue until 07:15.
+- **Speeds:** simulated mid-segment speed per interval matches the observed flow status (Spearman ρ = −0.92, n = 12): free-flow intervals 32.5–33.8 km/h, slow 25.8–33.1 km/h, stop-and-go 16.5–24.9 km/h. Field travel-time runs are still needed to validate absolute speeds.
+
 ![Observed vs simulated gate counts](results/fig_validation.png)
 ![Time loss by scenario](results/fig_time_loss.png)
 
