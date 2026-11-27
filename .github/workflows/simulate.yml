@@ -20,7 +20,7 @@ concurrency:
 jobs:
   simulate:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +35,9 @@ jobs:
 
       - name: Run scenarios (5 scenarios x 3 peaks x 5 seeds)
         run: python run_bmp.py
+
+      - name: Sensitivity of the unmeasured durations (27 combinations x 3 peaks x 3 seeds)
+        run: python run_bmp.py --sensitivity
 
       - name: Export 3D replay
         run: python run_bmp.py --replay

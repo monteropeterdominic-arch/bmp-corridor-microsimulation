@@ -111,5 +111,28 @@
       "no_peds": true
     }
   },
-  "_scenarios_note": "S0-S4 are interventions. S5 and D1-D3 are diagnostic counterfactuals with identical demand: S5 removes every side-friction source, D1-D3 (with S2 for parking) remove one source at a time, to attribute baseline delay to side friction."
+  "_scenarios_note": "S0-S4 are interventions. S5 and D1-D3 are diagnostic counterfactuals with identical demand: S5 removes every side-friction source, D1-D3 (with S2 for parking) remove one source at a time, to attribute baseline delay to side friction.",
+  "sensitivity": {
+    "_note": "Unmeasured durations varied for the baseline to test robustness and calibrate. Values in seconds.",
+    "crossing_block_s": [
+      4,
+      7,
+      10
+    ],
+    "parked_event_duration_s": [
+      30,
+      60,
+      90
+    ],
+    "puv_stop_dwell_s": [
+      10,
+      20,
+      30
+    ],
+    "seeds": [
+      1,
+      2,
+      3
+    ]
+  }
 }

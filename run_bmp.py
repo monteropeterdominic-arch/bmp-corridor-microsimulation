@@ -161,7 +161,7 @@ def tls_program(blocks, nlinks, horizon):
 
 
 # --------------------------------------------------------------------------- demand + friction
-def build_case(cfg, field, scen_id, period_id, seed, nlinks):
+def build_case(cfg, field, scen_id, period_id, seed, nlinks, tag=""):
     scen, period = cfg["scenarios"][scen_id], field["periods"][period_id]
     g, fr, sim = cfg["geometry"], cfg["friction"], cfg["simulation"]
     rng = random.Random(seed * 1000 + sum(map(ord, period_id + scen_id)))
@@ -245,7 +245,7 @@ def build_case(cfg, field, scen_id, period_id, seed, nlinks):
     ET.SubElement(root, "route", id="r_mid", edges="E_mid E_exit")
     for _, e in sorted(vehicles, key=lambda x: x[0]):
         root.append(e)
-    case = ensure(os.path.join(BUILD, scen_id, period_id, f"seed{seed}"))
+    case = ensure(os.path.join(BUILD, *( [tag] if tag else [] ), scen_id, period_id, f"seed{seed}"))
     write_xml(root, os.path.join(case, "routes.rou.xml"))
 
     # ---- additional: tls program, parking bay, detectors, edge data
@@ -301,11 +301,14 @@ def parse_case(cfg, case):
         k = int((b - warm) // 900)
         if 0 <= k < 4:
             gate[k] += int(float(it.get("nVehContrib")))
-    speed = None
+    speed, speed_k = None, [float("nan")] * 4
     for it in ET.parse(os.path.join(case, "edgedata.xml")).getroot().iter("interval"):
         sp = [float(e.get("speed")) for e in it.iter("edge") if e.get("id") == "E_mid" and e.get("speed")]
         if sp:
             speed = (speed or []) + sp
+            k = int((float(it.get("begin")) - warm) // 900)
+            if 0 <= k < 4:
+                speed_k[k] = sp[0] * 3.6
     halting = 0
     for st in ET.parse(os.path.join(case, "summary.xml")).getroot().iter("step"):
         if float(st.get("time")) >= warm:
@@ -313,7 +316,8 @@ def parse_case(cfg, case):
     mean = lambda x: statistics.mean(x) if x else float("nan")
     return dict(travel_time_s=mean(tt), time_loss_s=mean(loss), waiting_s=mean(wait),
                 mid_speed_kph=mean(speed or []) * 3.6, max_halting=halting, co2_kg=co2,
-                gate_counts=gate, gate_total=sum(gate), n_trips=n_main)
+                gate_counts=gate, gate_total=sum(gate), n_trips=n_main,
+                mid_speed_by_interval=speed_k)
 
 
 def geh(m, c):
@@ -398,6 +402,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--gui", nargs=2, metavar=("SCENARIO", "PERIOD"))
     ap.add_argument("--replay", action="store_true", help="export trajectories for the 3D web simulation")
+    ap.add_argument("--sensitivity", action="store_true",
+                    help="vary the unmeasured durations (config 'sensitivity') for the baseline; writes results/sensitivity.csv")
     a = ap.parse_args()
     cfg, field = load_json("config.json"), load_json("field_data.json")
 
@@ -408,6 +414,10 @@ def main():
         if a.dry_run:
             sys.exit("--replay needs SUMO; run it without --dry-run")
         export_replays(cfg, field, nlinks)
+        return
+
+    if a.sensitivity:
+        run_sensitivity(cfg, field, nlinks)
         return
 
     if a.gui:
@@ -440,6 +450,8 @@ def main():
             r[k] = round(statistics.mean(v), 2)
             r[k + "_sd"] = round(statistics.stdev(v), 2) if len(v) > 1 else 0.0
         r["gate_counts"] = [round(statistics.mean(x["gate_counts"][i] for x in runs), 1) for i in range(4)]
+        r["mid_speed_by_interval"] = [round(statistics.mean(x["mid_speed_by_interval"][i] for x in runs), 1)
+                                      for i in range(4)]
         rows.append(r)
         out["results"].setdefault(sid, {})[pid] = r
 
@@ -459,9 +471,11 @@ def main():
     vrows = []
     for pid, period in field["periods"].items():
         sim = out["results"]["S0_baseline"][pid]["gate_counts"]
+        spd = out["results"]["S0_baseline"][pid]["mid_speed_by_interval"]
         for i, obs in enumerate(period["gate_total"]):
             vrows.append(dict(period=pid, interval=period["intervals"][i], observed=obs, simulated=sim[i],
-                              GEH=round(geh(sim[i], obs), 2)))
+                              GEH=round(geh(sim[i], obs), 2), observed_flow_status=period["flow_status"][i],
+                              simulated_mid_speed_kph=spd[i]))
     share = 100 * sum(v["GEH"] < 5 for v in vrows) / len(vrows)
     out["validation"] = {"rows": vrows, "pct_GEH_below_5": round(share, 1)}
     with open(os.path.join(RESULTS, "validation.csv"), "w", newline="", encoding="utf-8") as f:
@@ -475,6 +489,39 @@ def main():
         print("matplotlib not installed - skipped figures")
     print(f"\nDone. {share:.0f}% of baseline 15-min gate counts have GEH < 5.")
     print("Results in", RESULTS)
+
+
+def run_sensitivity(cfg, field, nlinks):
+    """Baseline (S0) over a grid of the unmeasured durations. S5 (no friction) does not depend on them."""
+    import copy, itertools
+    sv = cfg["sensitivity"]
+    grid = list(itertools.product(sv["crossing_block_s"], sv["parked_event_duration_s"], sv["puv_stop_dwell_s"]))
+    rows = []
+    for j, (pb, pk, pv) in enumerate(grid):
+        c = copy.deepcopy(cfg)
+        c["pedestrians"]["crossing_block_s"], c["friction"]["parked_event_duration_s"], \
+            c["friction"]["puv_stop_dwell_s"] = pb, pk, pv
+        row = dict(crossing_block_s=pb, parked_event_duration_s=pk, puv_stop_dwell_s=pv)
+        gehs = []
+        for pid, period in field["periods"].items():
+            runs = []
+            for seed in sv["seeds"]:
+                case, hz = build_case(c, field, "S0_baseline", pid, seed, nlinks, tag=f"sens{j:02d}")
+                print(f"sensitivity {j + 1}/{len(grid)} {pid:8s} seed {seed}", flush=True)
+                subprocess.run(sumo_cmd(c, case, hz, seed), cwd=case, check=True, stdout=subprocess.DEVNULL)
+                runs.append(parse_case(c, case))
+                shutil.rmtree(case, ignore_errors=True)
+            row[f"time_loss_{pid}"] = round(statistics.mean(x["time_loss_s"] for x in runs), 2)
+            gc = [statistics.mean(x["gate_counts"][i] for x in runs) for i in range(4)]
+            g = [geh(gc[i], period["gate_total"][i]) for i in range(4)]
+            gehs += g
+            row[f"max_GEH_{pid}"] = round(max(g), 2)
+        row["pct_GEH_below_5"] = round(100 * sum(x < 5 for x in gehs) / len(gehs), 1)
+        rows.append(row)
+    ensure(RESULTS)
+    with open(os.path.join(RESULTS, "sensitivity.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
+    print("Sensitivity results in", os.path.join(RESULTS, "sensitivity.csv"))
 
 
 def make_figures(out, field):
