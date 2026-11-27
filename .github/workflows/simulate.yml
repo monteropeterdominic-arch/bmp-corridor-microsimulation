@@ -36,6 +36,9 @@ jobs:
       - name: Run scenarios (5 scenarios x 3 peaks x 5 seeds)
         run: python run_bmp.py
 
+      - name: Headway calibration (baseline, 4 values x 3 peaks x 3 seeds)
+        run: python run_bmp.py --calibrate
+
       - name: Sensitivity of the unmeasured durations (27 combinations x 3 peaks x 3 seeds)
         run: python run_bmp.py --sensitivity
 

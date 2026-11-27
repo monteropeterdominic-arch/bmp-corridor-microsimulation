@@ -238,8 +238,12 @@ def build_case(cfg, field, scen_id, period_id, seed, nlinks, tag=""):
 
     # ---- write routes
     root = ET.Element("routes")
+    tau = sim.get("tau")
     for vt, attrs in VTYPES.items():
-        ET.SubElement(root, "vType", id=vt, **attrs)
+        a2 = dict(attrs)
+        if tau is not None:
+            a2["tau"] = str(tau)                 # calibrated car-following headway (s)
+        ET.SubElement(root, "vType", id=vt, **a2)
     ET.SubElement(root, "route", id="r_main", edges="E_entry E_mid E_exit")
     ET.SubElement(root, "route", id="r_side", edges="E_side E_mid E_exit")
     ET.SubElement(root, "route", id="r_mid", edges="E_mid E_exit")
@@ -402,6 +406,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--gui", nargs=2, metavar=("SCENARIO", "PERIOD"))
     ap.add_argument("--replay", action="store_true", help="export trajectories for the 3D web simulation")
+    ap.add_argument("--calibrate", action="store_true",
+                    help="baseline GEH for each headway in config simulation.tau_grid; writes results/calibration.csv")
     ap.add_argument("--sensitivity", action="store_true",
                     help="vary the unmeasured durations (config 'sensitivity') for the baseline; writes results/sensitivity.csv")
     a = ap.parse_args()
@@ -418,6 +424,9 @@ def main():
 
     if a.sensitivity:
         run_sensitivity(cfg, field, nlinks)
+        return
+    if a.calibrate:
+        run_calibration(cfg, field, nlinks)
         return
 
     if a.gui:
@@ -489,6 +498,34 @@ def main():
         print("matplotlib not installed - skipped figures")
     print(f"\nDone. {share:.0f}% of baseline 15-min gate counts have GEH < 5.")
     print("Results in", RESULTS)
+
+
+def run_calibration(cfg, field, nlinks):
+    import copy
+    rows = []
+    for j, tau in enumerate(cfg["simulation"]["tau_grid"]):
+        c = copy.deepcopy(cfg); c["simulation"]["tau"] = tau
+        row, gehs = dict(tau=tau), []
+        for pid, period in field["periods"].items():
+            runs = []
+            for seed in cfg["sensitivity"]["seeds"]:
+                case, hz = build_case(c, field, "S0_baseline", pid, seed, nlinks, tag=f"cal{j:02d}")
+                print(f"calibration tau={tau} {pid:8s} seed {seed}", flush=True)
+                subprocess.run(sumo_cmd(c, case, hz, seed), cwd=case, check=True, stdout=subprocess.DEVNULL)
+                runs.append(parse_case(c, case)); shutil.rmtree(case, ignore_errors=True)
+            gc = [statistics.mean(x["gate_counts"][i] for x in runs) for i in range(4)]
+            g = [geh(gc[i], period["gate_total"][i]) for i in range(4)]
+            gehs += g
+            row[f"gate_{pid}"] = " ".join(f"{v:.0f}" for v in gc)
+            row[f"GEH_{pid}"] = " ".join(f"{v:.2f}" for v in g)
+            row[f"time_loss_{pid}"] = round(statistics.mean(x["time_loss_s"] for x in runs), 2)
+            row[f"speed_{pid}"] = " ".join(f"{statistics.mean(x['mid_speed_by_interval'][i] for x in runs):.1f}"
+                                          for i in range(4))
+        row["pct_GEH_below_5"] = round(100 * sum(x < 5 for x in gehs) / len(gehs), 1)
+        rows.append(row)
+    ensure(RESULTS)
+    with open(os.path.join(RESULTS, "calibration.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
 
 
 def run_sensitivity(cfg, field, nlinks):
